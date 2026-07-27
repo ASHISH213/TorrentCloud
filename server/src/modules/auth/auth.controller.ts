@@ -2,8 +2,11 @@ import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import { User } from '../users/user.model.js';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from './jwt.js';
+import { LocalStorageService } from '../storage/LocalStorageService.js';
 import { AppError } from '../../common/errors/AppError.js';
 import { AuthenticatedRequest } from '../../common/middleware/auth.js';
+
+const storageService = new LocalStorageService();
 
 export const register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -39,7 +42,7 @@ export const register = async (req: Request, res: Response, next: NextFunction):
           email: newUser.email,
           role: newUser.role,
           storageQuotaBytes: newUser.storageQuotaBytes,
-          storageUsedBytes: newUser.storageUsedBytes,
+          storageUsedBytes: 0,
         },
       },
     });
@@ -66,6 +69,10 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
       throw AppError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
     }
 
+    const storageUsedBytes = await storageService.getUserStorageUsage(String(user._id));
+    user.storageUsedBytes = storageUsedBytes;
+    await user.save();
+
     const tokenPayload = { userId: String(user._id), email: user.email, role: user.role };
     const accessToken = generateAccessToken(tokenPayload);
     const refreshToken = generateRefreshToken(tokenPayload);
@@ -80,7 +87,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
           email: user.email,
           role: user.role,
           storageQuotaBytes: user.storageQuotaBytes,
-          storageUsedBytes: user.storageUsedBytes,
+          storageUsedBytes,
         },
       },
     });
@@ -118,10 +125,17 @@ export const refresh = async (req: Request, res: Response, next: NextFunction): 
 
 export const getMe = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const user = await User.findById(req.user?.userId);
+    const userId = req.user?.userId;
+    if (!userId) throw AppError.unauthorized();
+
+    const user = await User.findById(userId);
     if (!user) {
       throw AppError.notFound('User not found');
     }
+
+    const storageUsedBytes = await storageService.getUserStorageUsage(String(user._id));
+    user.storageUsedBytes = storageUsedBytes;
+    await user.save();
 
     res.status(200).json({
       success: true,
@@ -131,7 +145,7 @@ export const getMe = async (req: AuthenticatedRequest, res: Response, next: Next
           email: user.email,
           role: user.role,
           storageQuotaBytes: user.storageQuotaBytes,
-          storageUsedBytes: user.storageUsedBytes,
+          storageUsedBytes,
         },
       },
     });
