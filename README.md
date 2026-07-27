@@ -49,7 +49,7 @@ Create `.env` inside `server/`:
 ```env
 PORT=5000
 NODE_ENV=development
-MONGODB_URI=mongodb+srv://curiousraj01_db_user:WcAFtAMh0aYvqiQh@cluster0.1l7fv71.mongodb.net/torrentcloud?retryWrites=true&w=majority
+MONGODB_URI=mongodb+srv://mongodb.net/torrentcloud?retryWrites=true&w=majority
 JWT_SECRET=torrentcloud_super_secret_jwt_key_2026
 JWT_EXPIRES_IN=7d
 STORAGE_PATH=./downloads
