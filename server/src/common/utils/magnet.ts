@@ -7,6 +7,7 @@ export interface ParsedMagnet {
 export const OFFICIAL_TRACKERS = [
   'https://torrent.ubuntu.com/announce',
   'https://torrent.ubuntu.com/announce_stats',
+  'http://torrent.ubuntu.com:6969/announce',
   'udp://tracker.opentrackr.org:1337/announce',
   'udp://open.stealth.si:80/announce',
   'udp://tracker.torrent.eu.org:451/announce',
@@ -90,7 +91,7 @@ export const enhanceMagnetURI = (rawMagnetURI: string): string => {
       base += `&dn=${encodeURIComponent(parsed.name)}`;
     }
     for (const tracker of parsed.trackers) {
-      base += `&tr=${encodeURI(tracker)}`;
+      base += `&tr=${encodeURIComponent(tracker)}`;
     }
     return base;
   } catch {

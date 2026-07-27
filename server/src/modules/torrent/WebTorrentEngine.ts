@@ -1,6 +1,6 @@
 import WebTorrent, { Torrent, TorrentFile } from 'webtorrent';
 import { ITorrentEngine, TorrentEngineStatus } from './ITorrentEngine.js';
-import { parseMagnetURI } from '../../common/utils/magnet.js';
+import { parseMagnetURI, enhanceMagnetURI } from '../../common/utils/magnet.js';
 import { logger } from '../../common/logger/logger.js';
 import { AppError } from '../../common/errors/AppError.js';
 
@@ -40,15 +40,16 @@ export class WebTorrentEngine implements ITorrentEngine {
           return reject(AppError.badRequest('Invalid magnet URI: Missing infoHash (xt=urn:btih:)'));
         }
 
-        const minimalMagnet = `magnet:?xt=urn:btih:${parsed.infoHash}`;
+        const enhancedMagnet = enhanceMagnetURI(magnetURI);
         let torrent = this.findTorrent(parsed.infoHash);
 
         if (!torrent) {
           try {
-            torrent = this.client.add(minimalMagnet, { path: downloadPath });
+            torrent = this.client.add(enhancedMagnet, { path: downloadPath });
           } catch (addErr: unknown) {
+            const minimalMagnet = `magnet:?xt=urn:btih:${parsed.infoHash}`;
             try {
-              torrent = this.client.add(parsed.infoHash, { path: downloadPath });
+              torrent = this.client.add(minimalMagnet, { path: downloadPath });
             } catch (rawErr: unknown) {
               const msg = rawErr instanceof Error ? rawErr.message : 'Engine add error';
               logger.error('Client add exception:', rawErr);
@@ -57,37 +58,25 @@ export class WebTorrentEngine implements ITorrentEngine {
           }
         }
 
-        if (torrent) {
-          if (parsed.trackers && parsed.trackers.length > 0 && typeof (torrent as unknown as { addTracker: (tr: string) => void }).addTracker === 'function') {
-            for (const tr of parsed.trackers) {
-              try {
-                (torrent as unknown as { addTracker: (tr: string) => void }).addTracker(tr);
-              } catch {
-                // Ignore tracker addition errors
-              }
-            }
-          }
-
-          if (typeof torrent.on === 'function') {
-            torrent.on('infoHash', () => {
-              logger.info(`Resolved infoHash: ${torrent?.infoHash}`);
-            });
-            torrent.on('metadata', () => {
-              logger.info(`Fetched metadata for ${torrent?.name} (${torrent?.infoHash})`);
-            });
-            torrent.on('wire', () => {
-              logger.info(`Connected to P2P peer for ${torrent?.name} (Peers: ${torrent?.numPeers})`);
-            });
-            torrent.on('download', (bytes) => {
-              logger.debug(`Downloaded ${bytes} bytes for ${torrent?.name} (Progress: ${Math.round((torrent?.progress || 0) * 100)}%)`);
-            });
-            torrent.on('done', () => {
-              logger.info(`Completed torrent download: ${torrent?.name}`);
-            });
-            torrent.on('error', (err: Error) => {
-              logger.error(`Torrent Engine Error (${parsed.infoHash}):`, err);
-            });
-          }
+        if (torrent && typeof torrent.on === 'function') {
+          torrent.on('infoHash', () => {
+            logger.info(`Resolved infoHash: ${torrent?.infoHash}`);
+          });
+          torrent.on('metadata', () => {
+            logger.info(`Fetched metadata for ${torrent?.name} (${torrent?.infoHash})`);
+          });
+          torrent.on('wire', () => {
+            logger.info(`Connected to P2P peer for ${torrent?.name} (Peers: ${torrent?.numPeers})`);
+          });
+          torrent.on('download', (bytes) => {
+            logger.debug(`Downloaded ${bytes} bytes for ${torrent?.name} (Progress: ${Math.round((torrent?.progress || 0) * 100)}%)`);
+          });
+          torrent.on('done', () => {
+            logger.info(`Completed torrent download: ${torrent?.name}`);
+          });
+          torrent.on('error', (err: Error) => {
+            logger.error(`Torrent Engine Error (${parsed.infoHash}):`, err);
+          });
         }
 
         const canonicalHash = (torrent && torrent.infoHash) ? torrent.infoHash : parsed.infoHash;
